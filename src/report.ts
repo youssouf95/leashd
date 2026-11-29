@@ -85,7 +85,15 @@ export function renderUsage(ledger: Ledger, by: GroupBy, prices: PriceBook): str
     { input: 0, output: 0, cr: 0, cw: 0, total: 0, cost: 0, unpriced: 0 },
   );
   body.push([bold("Total"), "", compact(t.input), compact(t.output), compact(t.cr), compact(t.cw), bold(compact(t.total)), bold(usd(t.cost))]);
-  const out = [table([by[0].toUpperCase() + by.slice(1), "Agent", "Input", "Output", "Cache read", "Cache write", "Total", "API-equiv cost"], body, [2, 3, 4, 5, 6, 7])];
+  let headers = [by[0].toUpperCase() + by.slice(1), "Agent", "Input", "Output", "Cache read", "Cache write", "Total", "API-equiv cost"];
+  let right = [2, 3, 4, 5, 6, 7];
+  if (by === "agent") {
+    // The key already is the agent, so drop the separate Agent column.
+    headers = headers.filter((_, i) => i !== 1);
+    for (const row of body) row.splice(1, 1);
+    right = right.map((i) => i - 1);
+  }
+  const out = [table(headers, body, right)];
   if (t.unpriced > 0) out.push(dim(`* ${num(t.unpriced)} tokens from models with no known price are not costed.`));
   out.push(dim(`Prices: ${prices.source}. Cost is the API list-price equivalent, not your subscription bill.`));
   return out.join("\n");

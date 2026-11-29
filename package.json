@@ -1,7 +1,7 @@
 {
   "name": "leashd",
-  "version": "0.1.0",
-  "description": "One ledger for what your AI coding agents spend and do. Usage, cost and limit forecasts across Claude Code and Codex, plus a policy file that blocks destructive commands and secret reads before they happen.",
+  "version": "0.1.1",
+  "description": "One policy file that stops Claude Code and Codex from deleting your database, reading your secrets or burning your budget. Guard hooks, cross-agent budgets, usage and limit forecasts. Runs locally.",
   "author": "Youssouf Hassane",
   "license": "MIT",
   "homepage": "https://github.com/youssouf95/leashd#readme",
@@ -37,7 +37,11 @@
     "token-usage",
     "cost",
     "governance",
-    "hooks"
+    "hooks",
+    "guardrails",
+    "security",
+    "budget",
+    "policy"
   ],
   "dependencies": {
     "yaml": "^2.9.1"

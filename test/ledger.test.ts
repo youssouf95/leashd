@@ -279,6 +279,17 @@ test("hook denies a destructive call end to end", () => {
   assert.equal(bad.stdout, "");
 });
 
+// ---------- report ----------
+
+test("report --by agent shows the agent once", async () => {
+  const { renderUsage } = await import("../src/report.js");
+  const u = (agent: "claude-code" | "codex"): UsageEvent => ({ agent, sessionId: "s", timestamp: 0, model: "claude-test", project: "", inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 });
+  const out = renderUsage({ usage: [u("claude-code"), u("codex")], actions: [], limits: [] }, "agent", prices);
+  const header = out.split("\n")[0];
+  assert.equal((header.match(/Agent/g) ?? []).length, 1);
+  assert.match(renderUsage({ usage: [u("codex")], actions: [], limits: [] }, "day", prices).split("\n")[0], /Day.*Agent/);
+});
+
 // ---------- rename compatibility ----------
 
 test("old .agentpolicy.yaml files and old agent-ledger hooks are still recognised", async () => {
