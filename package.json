@@ -1,0 +1,40 @@
+{
+  "name": "agent-ledger",
+  "version": "0.1.0",
+  "description": "One ledger for what your AI coding agents spend and do. Usage, cost and limit forecasts across Claude Code and Codex, plus a policy file that blocks destructive commands and secret reads before they happen.",
+  "type": "module",
+  "bin": {
+    "agent-ledger": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && node --test dist/test/ledger.test.js",
+    "start": "node dist/src/cli.js",
+    "prepublishOnly": "npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "token-usage",
+    "cost",
+    "governance",
+    "hooks"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
