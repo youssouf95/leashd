@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { auditFile, readAudit, renderAudit } from "./audit.js";
 import { bold, dim, green, red, yellow } from "./format.js";
 import { runHook } from "./hook.js";
-import { installHook, settingsPath, uninstallHook, writePolicy } from "./init.js";
+import { hookCommand, hooksFile, installHook, isInstalled, uninstallHook, writePolicy } from "./init.js";
 import { renderLimits } from "./limits.js";
 import { loadLedger } from "./load.js";
 import { defaultPolicy, evaluate, findPolicyFile, loadPolicy } from "./policy.js";
@@ -22,11 +22,13 @@ ${bold("Usage")}
   agent-ledger limits [--claude-ceiling <usd>]   Where you stand on 5-hour / weekly limits, and when you'll hit them
   agent-ledger actions [--since 1d]              What tools your agents ran
   agent-ledger export [--format csv|json] [--by day]
-  agent-ledger init [--global] [--no-hook]       Write .agentpolicy.yaml and install the Claude Code guard hook
-  agent-ledger uninstall [--global]              Remove the guard hook
+  agent-ledger init [--global] [--agent claude-code,codex] [--no-hook]
+                                                 Write .agentpolicy.yaml and install the guard hook
+                                                 (default: every agent installed on this machine)
+  agent-ledger uninstall [--global] [--agent …]  Remove the guard hook
   agent-ledger check "<command>" | --file <path>  Test a command or path against your policy
   agent-ledger audit [--since 7d]                Show blocked and warned tool calls
-  agent-ledger hook                              (internal) Claude Code PreToolUse hook
+  agent-ledger hook [--agent codex]              (internal) PreToolUse hook for Claude Code and Codex
 
 ${bold("Options")}
   --since <n>[h|d|w] | YYYY-MM-DD   Only include activity after this point (default: 30d for report)
@@ -36,6 +38,8 @@ ${bold("Options")}
 Everything runs locally. Nothing leaves your machine.`;
 
 type Flags = Record<string, string | boolean>;
+
+const AGENT_LABEL: Record<AgentName, string> = { "claude-code": "Claude Code", codex: "Codex" };
 
 function parseArgs(argv: string[]): { cmd: string; pos: string[]; flags: Flags } {
   const flags: Flags = {};
@@ -89,7 +93,7 @@ async function main() {
 
   switch (cmd) {
     case "hook":
-      return runHook();
+      return runHook(typeof flags.agent === "string" ? flags.agent : undefined);
 
     case "report": {
       const by = groupFlag(flags, "day");
@@ -127,18 +131,29 @@ async function main() {
       const { path, created } = writePolicy(process.cwd(), !!flags.force, global);
       console.log(created ? `${green("✓")} Wrote policy ${path}` : `${dim("•")} Policy already exists: ${path} (use --force to overwrite)`);
       if (!flags["no-hook"]) {
-        const sp = settingsPath(global, process.cwd());
-        installHook(sp);
-        console.log(`${green("✓")} Installed PreToolUse guard hook in ${sp}${global ? " (all projects)" : ""}`);
+        // Default: every agent that is installed on this machine.
+        const agents = agentsFlag(flags) ?? (["claude-code", "codex"] as AgentName[]).filter(isInstalled);
+        if (agents.length === 0) agents.push("claude-code");
+        for (const agent of agents) {
+          const file = hooksFile(agent, global, process.cwd());
+          installHook(file, hookCommand(agent));
+          console.log(`${green("✓")} Installed ${AGENT_LABEL[agent]} guard hook in ${file}${global ? " (all projects)" : ""}`);
+        }
         if (global) console.log(dim(`  Projects with their own .agentpolicy.yaml use that one; all others use ${path}.`));
-        console.log(dim(`  Restart Claude Code (or run /hooks) for it to take effect. Test it with: agent-ledger check "rm -rf ~"`));
+        if (agents.includes("claude-code")) console.log(dim(`  Claude Code: restart it (or run /hooks) for the hook to take effect.`));
+        if (agents.includes("codex")) console.log(dim(`  Codex: on next start it asks you to review and trust the new hook; accept it (or run /hooks).`));
+        console.log(dim(`  Test your policy with: agent-ledger check "rm -rf ~"`));
       }
       return;
     }
 
     case "uninstall": {
-      const sp = settingsPath(!!flags.global, process.cwd());
-      console.log(uninstallHook(sp) ? `${green("✓")} Removed guard hook from ${sp}` : `${dim("•")} No agent-ledger hook found in ${sp}`);
+      const agents = agentsFlag(flags) ?? (["claude-code", "codex"] as AgentName[]);
+      for (const agent of agents) {
+        const file = hooksFile(agent, !!flags.global, process.cwd());
+        if (uninstallHook(file)) console.log(`${green("✓")} Removed ${AGENT_LABEL[agent]} guard hook from ${file}`);
+        else console.log(`${dim("•")} No agent-ledger hook for ${AGENT_LABEL[agent]} in ${file}`);
+      }
       return;
     }
 

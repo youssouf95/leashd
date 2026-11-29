@@ -2,12 +2,12 @@
 
 **One ledger for what your AI coding agents spend and do.**
 
-Claude Code and Codex each keep their own logs, meters and limits. agent-ledger reads all of them locally and gives you one view: tokens, API-equivalent cost, when you'll hit your 5-hour limit, and which tools your agents actually ran. A one-file policy also **blocks destructive commands, secret-file reads and budget overruns before they happen**.
+Claude Code and Codex each keep their own logs, meters and limits. agent-ledger reads all of them locally and gives you one view: tokens, API-equivalent cost, when you'll hit your 5-hour limit, and which tools your agents actually ran. A one-file policy also **blocks destructive commands, secret-file reads and budget overruns before they happen**, in both Claude Code and Codex.
 
 ```bash
 npx agent-ledger            # daily usage + cost across Claude Code and Codex
 npx agent-ledger limits     # where you stand on the 5-hour / weekly windows, and when you'll hit them
-npx agent-ledger init       # add .agentpolicy.yaml + a guard hook for Claude Code
+npx agent-ledger init       # add .agentpolicy.yaml + a guard hook for Claude Code and Codex
 ```
 
 Everything runs on your machine. No account, no proxy, no API keys, nothing uploaded.
@@ -53,9 +53,18 @@ Codex
 
 Counts every tool call (Bash, Edit, MCP tools, Codex shell calls…) across agents. `--json` gives the full list with commands and file paths.
 
-### `init`: guardrails for Claude Code
+### `init`: guardrails for Claude Code and Codex
 
-`agent-ledger init` writes `.agentpolicy.yaml` and installs a `PreToolUse` hook in `.claude/settings.json`; add `--global` for `~/.claude/settings.json`. Before each tool call the hook checks the call against your policy. If it matches, the call is blocked and the agent is told why:
+`agent-ledger init` writes `.agentpolicy.yaml` and installs a `PreToolUse` hook for every agent installed on your machine:
+
+| Agent | Project install | `--global` install |
+|---|---|---|
+| Claude Code | `.claude/settings.json` | `~/.claude/settings.json` |
+| Codex CLI | `.codex/hooks.json` | `~/.codex/hooks.json` |
+
+Pick agents with `--agent claude-code,codex`. Running `init` in your home folder counts as `--global`. Codex asks you to review and trust a new hook the first time it sees it; accept it, or run `/hooks` in Codex.
+
+Before each tool call the hook checks the call against your policy. That covers shell commands and file reads and edits, including Codex `apply_patch` edits, where it checks the files being changed. If a call matches, it is blocked and the agent is told why:
 
 ```
 [agent-ledger:rm-rf-broad] Recursive delete of a root, home or whole working directory.
@@ -123,7 +132,7 @@ Patterns are JavaScript regexes; a leading `(?i)` makes one case-insensitive. Pa
 | Agent | Usage and cost | Limit forecast | Actions | Guard hook |
 |---|---|---|---|---|
 | Claude Code | ✅ | ✅ (proxy ceiling) | ✅ | ✅ |
-| Codex CLI | ✅ | ✅ (vendor %) | ✅ | planned |
+| Codex CLI | ✅ | ✅ (vendor %) | ✅ | ✅ |
 | Cursor, Gemini CLI, Copilot | planned | planned | planned | planned |
 
 ## Development

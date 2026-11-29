@@ -39,11 +39,12 @@ export function renderAudit(entries: AuditEntry[]): string {
     localTime(Date.parse(e.ts)),
     e.decision === "deny" ? red("deny") : yellow("warn"),
     e.rule ?? "",
+    e.agent,
     projectName(e.cwd).slice(0, 24),
     e.tool,
     e.summary.slice(0, 60),
   ]);
-  return table(["When", "Decision", "Rule", "Project", "Tool", "What"], rows);
+  return table(["When", "Decision", "Rule", "Agent", "Project", "Tool", "What"], rows);
 }
 
 export function readAudit(): AuditEntry[] {

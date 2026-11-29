@@ -3,13 +3,16 @@ import { appendAudit } from "./audit.js";
 import { truncate } from "./files.js";
 import { loadLedger } from "./load.js";
 import { parseClaudeFile, describeToolInput } from "./parsers/claude.js";
-import { Decision, evaluate, findPolicyFile, loadPolicy, Policy } from "./policy.js";
+import { parseCodexFile } from "./parsers/codex.js";
+import { Decision, evaluate, findPolicyFile, loadPolicy, patchPaths, Policy } from "./policy.js";
 import { loadPrices, PriceBook } from "./pricing.js";
-import { emptyLedger } from "./schema.js";
+import { AgentName, emptyLedger } from "./schema.js";
 import { totalCost } from "./report.js";
 
-// Claude Code PreToolUse hook. Claude Code pipes a JSON payload on stdin:
+// PreToolUse hook for Claude Code and Codex CLI. Both pipe the same JSON shape on stdin:
 //   { session_id, transcript_path, cwd, hook_event_name, tool_name, tool_input }
+// (Codex adds turn_id, model and tool_use_id; its shell tool is "Bash" and its file edits
+// are "apply_patch" with the patch text in tool_input.command.)
 // To block, we print a JSON decision on stdout and exit 0.
 // The hook FAILS OPEN: any internal error allows the call. This is governance and
 // visibility, not a security boundary.
@@ -26,11 +29,12 @@ function startOfToday(): number {
   return d.getTime();
 }
 
-async function checkBudgets(policy: Policy, transcriptPath: string | undefined, prices: PriceBook): Promise<Decision | null> {
+async function checkBudgets(policy: Policy, agent: AgentName, transcriptPath: string | undefined, prices: PriceBook): Promise<Decision | null> {
   const b = policy.budgets ?? {};
   if (b.session_usd && transcriptPath && existsSync(transcriptPath)) {
     const l = emptyLedger();
-    await parseClaudeFile(transcriptPath, l, new Set());
+    if (agent === "codex") await parseCodexFile(transcriptPath, l);
+    else await parseClaudeFile(transcriptPath, l, new Set());
     const spent = totalCost(l.usage, prices);
     if (spent >= b.session_usd) {
       return { decision: "deny", rule: "budget-session", reason: `Session budget reached: $${spent.toFixed(2)} of $${b.session_usd} (API-equivalent). Start a new session or raise budgets.session_usd in .agentpolicy.yaml.` };
@@ -47,7 +51,19 @@ async function checkBudgets(policy: Policy, transcriptPath: string | undefined, 
   return null;
 }
 
-export async function runHook(): Promise<void> {
+/** Which agent called us: the installer passes --agent, else Codex payloads carry a turn_id. */
+export function detectAgent(payload: any, flag?: string): AgentName {
+  if (flag === "codex" || flag === "claude-code") return flag;
+  return payload && typeof payload.turn_id === "string" ? "codex" : "claude-code";
+}
+
+function summarize(tool: string, input: any): string {
+  const cmd = input?.command;
+  if (tool === "apply_patch" && typeof cmd === "string") return truncate(`patch: ${patchPaths(cmd).join(", ")}`);
+  return truncate(describeToolInput(tool, input));
+}
+
+export async function runHook(agentFlag?: string): Promise<void> {
   let payload: any;
   try {
     payload = JSON.parse(await readStdin());
@@ -66,6 +82,7 @@ export async function runHook(): Promise<void> {
     return;
   }
 
+  const agent = detectAgent(payload, agentFlag);
   const tool = String(payload.tool_name ?? "");
   const input = payload.tool_input ?? {};
   let d = evaluate({ tool, input, cwd }, policy);
@@ -73,7 +90,7 @@ export async function runHook(): Promise<void> {
   if (d.decision === "allow" && (policy.budgets?.session_usd || policy.budgets?.daily_usd)) {
     try {
       const prices = await loadPrices(false);
-      const b = await checkBudgets(policy, payload.transcript_path, prices);
+      const b = await checkBudgets(policy, agent, payload.transcript_path, prices);
       if (b) d = policy.mode === "warn" ? { ...b, decision: "warn" } : b;
     } catch {
       /* fail open */
@@ -83,11 +100,11 @@ export async function runHook(): Promise<void> {
   if (policy.audit !== false && d.decision !== "allow") {
     appendAudit({
       ts: new Date().toISOString(),
-      agent: "claude-code",
+      agent,
       session: String(payload.session_id ?? ""),
       cwd,
       tool,
-      summary: truncate(describeToolInput(tool, input)),
+      summary: summarize(tool, input),
       decision: d.decision,
       rule: d.rule,
       reason: d.reason,
@@ -100,7 +117,8 @@ export async function runHook(): Promise<void> {
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",
-          permissionDecisionReason: `[agent-ledger:${d.rule}] ${d.reason}`,
+          // Codex appends its own ". Command: …", so drop our trailing period there.
+          permissionDecisionReason: `[agent-ledger:${d.rule}] ${agent === "codex" ? String(d.reason).replace(/\.$/, "") : d.reason}`,
         },
       }),
     );

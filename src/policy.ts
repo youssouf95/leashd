@@ -175,12 +175,33 @@ function protectedHit(path: string, policy: Policy): string | null {
   return pathMatches(path, policy.protect_paths ?? []);
 }
 
+/** File paths touched by a Codex apply_patch body ("*** Update File: path", "*** Move to: path", ...). */
+export function patchPaths(patch: string): string[] {
+  const out: string[] = [];
+  for (const m of patch.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/gm)) {
+    out.push((m[1] ?? m[2]).trim());
+  }
+  return out;
+}
+
+const isPatch = (s: string) => /^\s*\*\*\* Begin Patch/.test(s);
+
 export function evaluate(call: ToolCall, policy: Policy): Decision {
   const tool = call.tool.toLowerCase();
   const downgrade = (d: Decision): Decision => (policy.mode === "warn" && d.decision === "deny" ? { ...d, decision: "warn" } : d);
+  const raw = call.input?.command ?? call.input?.patch ?? call.input?.input;
+
+  // Codex file edits: apply_patch carries the whole patch as text. Check the files it
+  // touches, never the patch body against command rules (a migration may contain DROP TABLE).
+  if (tool === "apply_patch" || (typeof raw === "string" && isPatch(raw))) {
+    for (const p of patchPaths(String(raw ?? ""))) {
+      const g = protectedHit(p, policy);
+      if (g) return downgrade({ decision: "deny", rule: "protect-path", reason: `Patch edits a protected file (${p} matches ${g}).` });
+    }
+    return { decision: "allow" };
+  }
 
   if (SHELL_TOOLS.has(tool)) {
-    const raw = call.input?.command;
     const cmd = Array.isArray(raw) ? raw.join(" ") : String(raw ?? "");
     for (const r of policy.deny_commands ?? []) {
       if (compileRule(r).test(cmd)) return downgrade({ decision: r.action ?? "deny", rule: r.id, reason: r.reason });

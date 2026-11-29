@@ -7,9 +7,9 @@
 - [x] `actions`: tool-call ledger across agents
 - [x] `.agentpolicy.yaml` + Claude Code PreToolUse guard (destructive commands, secret paths, session/daily budgets)
 - [x] `check`, `audit`, `export` (CSV / JSON)
+- [x] Codex guard: same policy through Codex PreToolUse hooks (`.codex/hooks.json`), including file checks on `apply_patch` edits
 
 ## Next: v0.2–0.4 (weeks 3–8)
-- [ ] Codex guard (Codex hooks / exec policy integration)
 - [ ] Cursor and Gemini CLI parsers
 - [ ] `limits --watch` / statusline output for Claude Code
 - [ ] Cost per git commit / merged PR (join sessions to `git log` by time + cwd)

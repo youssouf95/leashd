@@ -10,9 +10,10 @@ import { parseClaudeFile } from "../src/parsers/claude.js";
 import { parseCodexFile } from "../src/parsers/codex.js";
 import { emptyLedger, UsageEvent } from "../src/schema.js";
 import { PriceBook } from "../src/pricing.js";
-import { defaultPolicy, evaluate, globToRegex } from "../src/policy.js";
+import { defaultPolicy, evaluate, globToRegex, patchPaths } from "../src/policy.js";
 import { forecastWindows, forecastClaude } from "../src/limits.js";
-import { installHook, uninstallHook, writePolicy } from "../src/init.js";
+import { hookCommand, hooksFile, installHook, uninstallHook, writePolicy } from "../src/init.js";
+import { detectAgent } from "../src/hook.js";
 import { projectName, renderAudit } from "../src/audit.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "agent-ledger-test-"));
@@ -194,6 +195,27 @@ test("claude forecast uses busiest past block as ceiling", () => {
   assert.ok(f.hitsCeilingAt && f.hitsCeilingAt > now);
 });
 
+// ---------- codex ----------
+
+test("codex apply_patch: protected files blocked, patch body never treated as a command", () => {
+  const patch = (file: string, body = "+x") => `*** Begin Patch\n*** Update File: ${file}\n@@\n${body}\n*** End Patch`;
+  assert.deepEqual(patchPaths("*** Begin Patch\n*** Add File: a.ts\n*** Update File: b/c.ts\n*** Move to: d.ts\n*** Delete File: e.ts\n*** End Patch"), ["a.ts", "b/c.ts", "d.ts", "e.ts"]);
+  assert.equal(evaluate({ tool: "apply_patch", input: { command: patch(".env", "+SECRET=1") } }, policy).decision, "deny");
+  assert.equal(evaluate({ tool: "apply_patch", input: { command: patch("config/server.pem") } }, policy).decision, "deny");
+  assert.equal(evaluate({ tool: "apply_patch", input: { command: patch("db/migrate/002.sql", "+DROP TABLE old_users;") } }, policy).decision, "allow");
+  assert.equal(evaluate({ tool: "apply_patch", input: { command: patch("notes.txt") } }, policy).decision, "allow");
+});
+
+test("codex agent detection and hook file locations", () => {
+  assert.equal(detectAgent({ turn_id: "t" }), "codex");
+  assert.equal(detectAgent({}), "claude-code");
+  assert.equal(detectAgent({}, "codex"), "codex");
+  assert.match(hooksFile("codex", false, "/repo").replace(/\\/g, "/"), /\/repo\/\.codex\/hooks\.json$/);
+  assert.match(hooksFile("claude-code", false, "/repo").replace(/\\/g, "/"), /\/repo\/\.claude\/settings\.json$/);
+  assert.match(hookCommand("codex"), /hook --agent codex$/);
+  assert.match(hookCommand("claude-code"), / hook$/);
+});
+
 // ---------- audit ----------
 
 test("audit table shows the project folder name", () => {
@@ -241,6 +263,16 @@ test("hook denies a destructive call end to end", () => {
   assert.equal(allowed.stdout, "");
   const audit = readFileSync(join(dir, "home", "audit.jsonl"), "utf8").trim().split("\n");
   assert.equal(audit.length, 1);
+  // Codex payload (real shape captured from codex-cli 0.150): apply_patch on a secret file.
+  const codex = spawnSync(process.execPath, [cli, "hook", "--agent", "codex"], {
+    input: JSON.stringify({ session_id: "c", turn_id: "t", cwd: dir, hook_event_name: "PreToolUse", model: "gpt-5.6-sol", tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: .env\n@@\n+A=1\n*** End Patch" }, tool_use_id: "x" }),
+    env: { ...process.env, AGENT_LEDGER_HOME: join(dir, "home"), CLAUDE_CONFIG_DIR: join(dir, "noclaude"), CODEX_HOME: join(dir, "nocodex"), AGENT_LEDGER_OFFLINE: "1" },
+    encoding: "utf8",
+  });
+  assert.equal(JSON.parse(codex.stdout).hookSpecificOutput.permissionDecision, "deny");
+  const last = JSON.parse(readFileSync(join(dir, "home", "audit.jsonl"), "utf8").trim().split("\n").pop()!);
+  assert.equal(last.agent, "codex");
+  assert.equal(last.summary, "patch: .env");
   // Garbage on stdin fails open.
   const bad = spawnSync(process.execPath, [cli, "hook"], { input: "nope", encoding: "utf8" });
   assert.equal(bad.status, 0);

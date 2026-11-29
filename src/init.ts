@@ -5,13 +5,14 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { ledgerHome } from "./files.js";
 import { defaultPolicy, POLICY_FILENAME } from "./policy.js";
+import { AgentName } from "./schema.js";
 
 const MARKER = "agent-ledger";
 
 export function policyTemplate(): string {
   const p = defaultPolicy();
   p.budgets = { session_usd: 25, daily_usd: 150 };
-  const header = `# agent-ledger policy — checked before every Claude Code tool call.
+  const header = `# agent-ledger policy — checked before every Claude Code and Codex tool call.
 # Docs: https://github.com/youssouf95/agent-ledger#policy
 #
 # mode: enforce  -> deny rules block the tool call and tell the agent why
@@ -35,16 +36,31 @@ export function writePolicy(dir: string, force = false, global = false): { path:
   return { path, created: true };
 }
 
-export function hookCommand(): string {
+export function hookCommand(agent: AgentName = "claude-code"): string {
   const cli = fileURLToPath(new URL("./cli.js", import.meta.url)).replace(/\\/g, "/");
+  const suffix = agent === "codex" ? " --agent codex" : "";
   // When run through `npx`, the package lives in a temporary cache that can be cleaned.
-  if (/[\\/]_npx[\\/]/.test(cli)) return `npx -y agent-ledger hook`;
-  return `node "${cli}" hook`;
+  if (/[\\/]_npx[\\/]/.test(cli)) return `npx -y agent-ledger hook${suffix}`;
+  return `node "${cli}" hook${suffix}`;
+}
+
+/** Where the hook goes for each agent. Both files use the same {"hooks":{"PreToolUse":[...]}} shape. */
+export function hooksFile(agent: AgentName, global: boolean, cwd: string): string {
+  if (agent === "codex") {
+    if (global) return join(process.env.CODEX_HOME || join(homedir(), ".codex"), "hooks.json");
+    return join(resolve(cwd), ".codex", "hooks.json");
+  }
+  if (global) return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json");
+  return join(resolve(cwd), ".claude", "settings.json");
 }
 
 export function settingsPath(global: boolean, cwd: string): string {
-  if (global) return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json");
-  return join(resolve(cwd), ".claude", "settings.json");
+  return hooksFile("claude-code", global, cwd);
+}
+
+export function isInstalled(agent: AgentName): boolean {
+  if (agent === "codex") return existsSync(process.env.CODEX_HOME || join(homedir(), ".codex"));
+  return existsSync(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"));
 }
 
 function readSettings(path: string): any {
