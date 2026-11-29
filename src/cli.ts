@@ -15,20 +15,20 @@ import { AgentName } from "./schema.js";
 
 const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
-const HELP = `${bold("agent-ledger")} ${VERSION} — one ledger for what your AI coding agents spend and do.
+const HELP = `${bold("leashd")} ${VERSION} — one ledger for what your AI coding agents spend and do.
 
 ${bold("Usage")}
-  agent-ledger [report] [--by day|model|project|session|agent] [--since 7d] [--agent claude-code|codex]
-  agent-ledger limits [--claude-ceiling <usd>]   Where you stand on 5-hour / weekly limits, and when you'll hit them
-  agent-ledger actions [--since 1d]              What tools your agents ran
-  agent-ledger export [--format csv|json] [--by day]
-  agent-ledger init [--global] [--agent claude-code,codex] [--no-hook]
-                                                 Write .agentpolicy.yaml and install the guard hook
+  leashd [report] [--by day|model|project|session|agent] [--since 7d] [--agent claude-code|codex]
+  leashd limits [--claude-ceiling <usd>]   Where you stand on 5-hour / weekly limits, and when you'll hit them
+  leashd actions [--since 1d]              What tools your agents ran
+  leashd export [--format csv|json] [--by day]
+  leashd init [--global] [--agent claude-code,codex] [--no-hook]
+                                                 Write .leashd.yaml and install the guard hook
                                                  (default: every agent installed on this machine)
-  agent-ledger uninstall [--global] [--agent …]  Remove the guard hook
-  agent-ledger check "<command>" | --file <path>  Test a command or path against your policy
-  agent-ledger audit [--since 7d]                Show blocked and warned tool calls
-  agent-ledger hook [--agent codex]              (internal) PreToolUse hook for Claude Code and Codex
+  leashd uninstall [--global] [--agent …]  Remove the guard hook
+  leashd check "<command>" | --file <path>  Test a command or path against your policy
+  leashd audit [--since 7d]                Show blocked and warned tool calls
+  leashd hook [--agent codex]              (internal) PreToolUse hook for Claude Code and Codex
 
 ${bold("Options")}
   --since <n>[h|d|w] | YYYY-MM-DD   Only include activity after this point (default: 30d for report)
@@ -89,7 +89,7 @@ async function main() {
   const { cmd, pos, flags } = parseArgs(process.argv.slice(2));
   if (flags.version) return console.log(VERSION);
   if (flags.help || cmd === "help") return console.log(HELP);
-  if (flags.offline) process.env.AGENT_LEDGER_OFFLINE = "1";
+  if (flags.offline) process.env.LEASHD_OFFLINE = "1";
 
   switch (cmd) {
     case "hook":
@@ -103,7 +103,7 @@ async function main() {
     }
 
     case "limits": {
-      const ceiling = typeof flags["claude-ceiling"] === "string" ? Number(flags["claude-ceiling"]) : Number(process.env.AGENT_LEDGER_CLAUDE_CEILING) || null;
+      const ceiling = typeof flags["claude-ceiling"] === "string" ? Number(flags["claude-ceiling"]) : Number(process.env.LEASHD_CLAUDE_CEILING) || null;
       // Needs enough history to find your busiest past block.
       const [ledger, prices] = await Promise.all([loadLedger({ sinceMs: Date.now() - 30 * 86400_000 }), loadPrices()]);
       return console.log(renderLimits(ledger, prices, ceiling));
@@ -139,10 +139,10 @@ async function main() {
           installHook(file, hookCommand(agent));
           console.log(`${green("✓")} Installed ${AGENT_LABEL[agent]} guard hook in ${file}${global ? " (all projects)" : ""}`);
         }
-        if (global) console.log(dim(`  Projects with their own .agentpolicy.yaml use that one; all others use ${path}.`));
+        if (global) console.log(dim(`  Projects with their own .leashd.yaml use that one; all others use ${path}.`));
         if (agents.includes("claude-code")) console.log(dim(`  Claude Code: restart it (or run /hooks) for the hook to take effect.`));
         if (agents.includes("codex")) console.log(dim(`  Codex: on next start it asks you to review and trust the new hook; accept it (or run /hooks).`));
-        console.log(dim(`  Test your policy with: agent-ledger check "rm -rf ~"`));
+        console.log(dim(`  Test your policy with: leashd check "rm -rf ~"`));
       }
       return;
     }
@@ -152,7 +152,7 @@ async function main() {
       for (const agent of agents) {
         const file = hooksFile(agent, !!flags.global, process.cwd());
         if (uninstallHook(file)) console.log(`${green("✓")} Removed ${AGENT_LABEL[agent]} guard hook from ${file}`);
-        else console.log(`${dim("•")} No agent-ledger hook for ${AGENT_LABEL[agent]} in ${file}`);
+        else console.log(`${dim("•")} No leashd hook for ${AGENT_LABEL[agent]} in ${file}`);
       }
       return;
     }
@@ -165,7 +165,7 @@ async function main() {
       const d = evaluate(call, policy);
       const label = d.decision === "deny" ? red("DENY") : d.decision === "warn" ? yellow("WARN") : green("ALLOW");
       console.log(`${label}${d.rule ? ` ${dim(`[${d.rule}]`)}` : ""}${d.reason ? ` ${d.reason}` : ""}`);
-      console.log(dim(`policy: ${file ?? "built-in defaults (no .agentpolicy.yaml found)"}`));
+      console.log(dim(`policy: ${file ?? "built-in defaults (no .leashd.yaml found)"}`));
       process.exitCode = d.decision === "deny" ? 2 : 0;
       return;
     }

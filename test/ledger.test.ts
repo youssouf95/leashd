@@ -16,7 +16,7 @@ import { hookCommand, hooksFile, installHook, uninstallHook, writePolicy } from 
 import { detectAgent } from "../src/hook.js";
 import { projectName, renderAudit } from "../src/audit.js";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "agent-ledger-test-"));
+const tmp = () => mkdtempSync(join(tmpdir(), "leashd-test-"));
 const jsonl = (rows: any[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
 const M = 1e-6;
 const prices = new PriceBook({ "claude-test": { input: 3 * M, output: 15 * M, cacheRead: 0.3 * M, cacheWrite: 3.75 * M } }, "test");
@@ -234,8 +234,8 @@ test("init installs and uninstalls the hook without touching other hooks", () =>
   const sp = join(dir, ".claude", "settings.json");
   mkdirSync(join(dir, ".claude"));
   writeFileSync(sp, JSON.stringify({ model: "x", hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "other-tool" }] }] } }));
-  installHook(sp, "node /x/agent-ledger/cli.js hook");
-  installHook(sp, "node /x/agent-ledger/cli.js hook"); // idempotent
+  installHook(sp, "node /x/leashd/cli.js hook");
+  installHook(sp, "node /x/leashd/cli.js hook"); // idempotent
   let s = JSON.parse(readFileSync(sp, "utf8"));
   assert.equal(s.model, "x");
   assert.equal(s.hooks.PreToolUse.length, 2);
@@ -251,7 +251,7 @@ test("hook denies a destructive call end to end", () => {
   const run = (tool_input: any, tool_name = "Bash") =>
     spawnSync(process.execPath, [cli, "hook"], {
       input: JSON.stringify({ session_id: "s", cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }),
-      env: { ...process.env, AGENT_LEDGER_HOME: join(dir, "home"), CLAUDE_CONFIG_DIR: join(dir, "noclaude"), CODEX_HOME: join(dir, "nocodex"), AGENT_LEDGER_OFFLINE: "1" },
+      env: { ...process.env, LEASHD_HOME: join(dir, "home"), CLAUDE_CONFIG_DIR: join(dir, "noclaude"), CODEX_HOME: join(dir, "nocodex"), LEASHD_OFFLINE: "1" },
       encoding: "utf8",
     });
   const denied = run({ command: "rm -rf ~" });
@@ -266,7 +266,7 @@ test("hook denies a destructive call end to end", () => {
   // Codex payload (real shape captured from codex-cli 0.150): apply_patch on a secret file.
   const codex = spawnSync(process.execPath, [cli, "hook", "--agent", "codex"], {
     input: JSON.stringify({ session_id: "c", turn_id: "t", cwd: dir, hook_event_name: "PreToolUse", model: "gpt-5.6-sol", tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: .env\n@@\n+A=1\n*** End Patch" }, tool_use_id: "x" }),
-    env: { ...process.env, AGENT_LEDGER_HOME: join(dir, "home"), CLAUDE_CONFIG_DIR: join(dir, "noclaude"), CODEX_HOME: join(dir, "nocodex"), AGENT_LEDGER_OFFLINE: "1" },
+    env: { ...process.env, LEASHD_HOME: join(dir, "home"), CLAUDE_CONFIG_DIR: join(dir, "noclaude"), CODEX_HOME: join(dir, "nocodex"), LEASHD_OFFLINE: "1" },
     encoding: "utf8",
   });
   assert.equal(JSON.parse(codex.stdout).hookSpecificOutput.permissionDecision, "deny");
@@ -277,4 +277,23 @@ test("hook denies a destructive call end to end", () => {
   const bad = spawnSync(process.execPath, [cli, "hook"], { input: "nope", encoding: "utf8" });
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, "");
+});
+
+// ---------- rename compatibility ----------
+
+test("old .agentpolicy.yaml files and old agent-ledger hooks are still recognised", async () => {
+  const { findPolicyFile } = await import("../src/policy.js");
+  const dir = tmp();
+  writeFileSync(join(dir, ".agentpolicy.yaml"), "version: 1\n");
+  const prevHome = process.env.LEASHD_HOME;
+  process.env.LEASHD_HOME = join(dir, "nohome");
+  assert.equal(findPolicyFile(join(dir)), join(dir, ".agentpolicy.yaml"));
+  process.env.LEASHD_HOME = prevHome;
+
+  const sp = join(dir, "settings.json");
+  writeFileSync(sp, JSON.stringify({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: 'node "D:/agent-ledger/dist/src/cli.js" hook' }] }] } }));
+  installHook(sp, "npx -y leashd hook");
+  const s = JSON.parse(readFileSync(sp, "utf8"));
+  assert.equal(s.hooks.PreToolUse.length, 1, "old hook replaced, not duplicated");
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "npx -y leashd hook");
 });

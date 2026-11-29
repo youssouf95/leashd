@@ -37,7 +37,7 @@ async function checkBudgets(policy: Policy, agent: AgentName, transcriptPath: st
     else await parseClaudeFile(transcriptPath, l, new Set());
     const spent = totalCost(l.usage, prices);
     if (spent >= b.session_usd) {
-      return { decision: "deny", rule: "budget-session", reason: `Session budget reached: $${spent.toFixed(2)} of $${b.session_usd} (API-equivalent). Start a new session or raise budgets.session_usd in .agentpolicy.yaml.` };
+      return { decision: "deny", rule: "budget-session", reason: `Session budget reached: $${spent.toFixed(2)} of $${b.session_usd} (API-equivalent). Start a new session or raise budgets.session_usd in .leashd.yaml.` };
     }
   }
   if (b.daily_usd) {
@@ -45,7 +45,7 @@ async function checkBudgets(policy: Policy, agent: AgentName, transcriptPath: st
     const l = await loadLedger({ sinceMs: since });
     const spent = totalCost(l.usage, prices);
     if (spent >= b.daily_usd) {
-      return { decision: "deny", rule: "budget-daily", reason: `Daily budget reached across all agents: $${spent.toFixed(2)} of $${b.daily_usd} (API-equivalent). Raise budgets.daily_usd in .agentpolicy.yaml to continue.` };
+      return { decision: "deny", rule: "budget-daily", reason: `Daily budget reached across all agents: $${spent.toFixed(2)} of $${b.daily_usd} (API-equivalent). Raise budgets.daily_usd in .leashd.yaml to continue.` };
     }
   }
   return null;
@@ -78,7 +78,7 @@ export async function runHook(agentFlag?: string): Promise<void> {
   try {
     policy = loadPolicy(policyFile);
   } catch (e: any) {
-    process.stderr.write(`agent-ledger: ignoring invalid policy ${policyFile}: ${e.message}\n`);
+    process.stderr.write(`leashd: ignoring invalid policy ${policyFile}: ${e.message}\n`);
     return;
   }
 
@@ -118,11 +118,11 @@ export async function runHook(agentFlag?: string): Promise<void> {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",
           // Codex appends its own ". Command: …", so drop our trailing period there.
-          permissionDecisionReason: `[agent-ledger:${d.rule}] ${agent === "codex" ? String(d.reason).replace(/\.$/, "") : d.reason}`,
+          permissionDecisionReason: `[leashd:${d.rule}] ${agent === "codex" ? String(d.reason).replace(/\.$/, "") : d.reason}`,
         },
       }),
     );
   } else if (d.decision === "warn") {
-    process.stdout.write(JSON.stringify({ systemMessage: `agent-ledger warning (${d.rule}): ${d.reason}` }));
+    process.stdout.write(JSON.stringify({ systemMessage: `leashd warning (${d.rule}): ${d.reason}` }));
   }
 }

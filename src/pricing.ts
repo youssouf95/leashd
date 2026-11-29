@@ -9,7 +9,7 @@ import { UsageEvent } from "./schema.js";
 // they show what the same work would cost on the API, not what you were billed.
 
 export const PRICE_URL =
-  process.env.AGENT_LEDGER_PRICE_URL ||
+  process.env.LEASHD_PRICE_URL ||
   "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
 
 export interface Price {
@@ -118,7 +118,7 @@ export async function loadPrices(allowNetwork = true): Promise<PriceBook> {
       /* fall through */
     }
   }
-  if (allowNetwork && process.env.AGENT_LEDGER_OFFLINE !== "1") {
+  if (allowNetwork && process.env.LEASHD_OFFLINE !== "1") {
     try {
       const res = await fetch(PRICE_URL, { signal: AbortSignal.timeout(8000) });
       if (res.ok) {

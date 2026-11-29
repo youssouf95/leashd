@@ -1,13 +1,13 @@
-# agent-ledger
+# leashd
 
-**One ledger for what your AI coding agents spend and do.**
+**Keep your AI coding agents on a leash: one ledger for what they spend and do, and a guard on what they're allowed to touch.**
 
-Claude Code and Codex each keep their own logs, meters and limits. agent-ledger reads all of them locally and gives you one view: tokens, API-equivalent cost, when you'll hit your 5-hour limit, and which tools your agents actually ran. A one-file policy also **blocks destructive commands, secret-file reads and budget overruns before they happen**, in both Claude Code and Codex.
+Claude Code and Codex each keep their own logs, meters and limits. leashd reads all of them locally and gives you one view: tokens, API-equivalent cost, when you'll hit your 5-hour limit, and which tools your agents actually ran. A one-file policy also **blocks destructive commands, secret-file reads and budget overruns before they happen**, in both Claude Code and Codex.
 
 ```bash
-npx agent-ledger            # daily usage + cost across Claude Code and Codex
-npx agent-ledger limits     # where you stand on the 5-hour / weekly windows, and when you'll hit them
-npx agent-ledger init       # add .agentpolicy.yaml + a guard hook for Claude Code and Codex
+npx leashd            # daily usage + cost across Claude Code and Codex
+npx leashd limits     # where you stand on the 5-hour / weekly windows, and when you'll hit them
+npx leashd init       # add .leashd.yaml + a guard hook for Claude Code and Codex
 ```
 
 Everything runs on your machine. No account, no proxy, no API keys, nothing uploaded.
@@ -19,7 +19,7 @@ Everything runs on your machine. No account, no proxy, no API keys, nothing uplo
 ### `report`: usage and cost across agents
 
 ```
-$ agent-ledger report --by model --since 30d
+$ leashd report --by model --since 30d
 Model             Agent         Input  Output  Cache read  Cache write    Total  API-equiv cost
 claude-sonnet-5   claude-code    3.6k  967.6k     783.97M        7.44M  792.38M         $196.25
 claude-opus-5-5   claude-code    2.2k   1.06M     318.35M        7.62M  327.03M         $144.45
@@ -47,7 +47,7 @@ Codex
 ```
 
 - **Codex** logs report the vendor's own `used_percent`, so the forecast is a straight burn-rate projection.
-- **Claude Code** logs don't include a limit percentage. agent-ledger rebuilds your 5-hour blocks and compares the current one with your busiest past block, or with your own ceiling (`--claude-ceiling 40`, or the env var `AGENT_LEDGER_CLAUDE_CEILING`).
+- **Claude Code** logs don't include a limit percentage. leashd rebuilds your 5-hour blocks and compares the current one with your busiest past block, or with your own ceiling (`--claude-ceiling 40`, or the env var `LEASHD_CLAUDE_CEILING`).
 
 ### `actions`: what your agents actually ran
 
@@ -55,7 +55,7 @@ Counts every tool call (Bash, Edit, MCP tools, Codex shell calls…) across agen
 
 ### `init`: guardrails for Claude Code and Codex
 
-`agent-ledger init` writes `.agentpolicy.yaml` and installs a `PreToolUse` hook for every agent installed on your machine:
+`leashd init` writes `.leashd.yaml` and installs a `PreToolUse` hook for every agent installed on your machine:
 
 | Agent | Project install | `--global` install |
 |---|---|---|
@@ -67,7 +67,7 @@ Pick agents with `--agent claude-code,codex`. Running `init` in your home folder
 Before each tool call the hook checks the call against your policy. That covers shell commands and file reads and edits, including Codex `apply_patch` edits, where it checks the files being changed. If a call matches, it is blocked and the agent is told why:
 
 ```
-[agent-ledger:rm-rf-broad] Recursive delete of a root, home or whole working directory.
+[leashd:rm-rf-broad] Recursive delete of a root, home or whole working directory.
 ```
 
 Default rules:
@@ -87,9 +87,9 @@ These are warned about, not blocked: `git reset --hard`, `printenv`, `curl … |
 `rm -rf node_modules`, `git push --force` to feature branches, `.env.example` and the rest of normal work go through untouched. Try any command:
 
 ```bash
-agent-ledger check "rm -rf ~"          # DENY [rm-rf-broad] …   (exit code 2)
-agent-ledger check --file .env.local   # DENY [protect-path] …
-agent-ledger audit                     # every blocked / warned call
+leashd check "rm -rf ~"          # DENY [rm-rf-broad] …   (exit code 2)
+leashd check --file .env.local   # DENY [protect-path] …
+leashd audit                     # every blocked / warned call
 ```
 
 ## Policy
@@ -112,7 +112,7 @@ allow_paths:
   - "**/.env.example"
 ```
 
-Patterns are JavaScript regexes; a leading `(?i)` makes one case-insensitive. Paths are globs (`**/`, `*`, `?`). The nearest `.agentpolicy.yaml` up the directory tree wins, then `~/.agent-ledger/policy.yaml`.
+Patterns are JavaScript regexes; a leading `(?i)` makes one case-insensitive. Paths are globs (`**/`, `*`, `?`). The nearest `.leashd.yaml` up the directory tree wins, then `~/.leashd/policy.yaml`.
 
 > **What this is not.** The hook is a guardrail against honest mistakes, the kind behind the 2026 "agent deleted production" incidents. It is not a sandbox. Pattern rules can be bypassed by a determined or prompt-injected agent, and the hook **fails open** (if it crashes, the call proceeds) so it never bricks your session. Keep production credentials out of agent reach and use OS or container sandboxing too.
 
@@ -122,9 +122,9 @@ Patterns are JavaScript regexes; a leading `(?i)` makes one case-insensitive. Pa
 |---|---|---|
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Where Claude Code logs live |
 | `CODEX_HOME` | `~/.codex` | Where Codex logs live |
-| `AGENT_LEDGER_HOME` | `~/.agent-ledger` | Price cache, audit log, global policy |
-| `AGENT_LEDGER_OFFLINE` | unset | `1` = never fetch prices (or use `--offline`) |
-| `AGENT_LEDGER_CLAUDE_CEILING` | unset | USD ceiling per Claude 5-hour block |
+| `LEASHD_HOME` | `~/.leashd` | Price cache, audit log, global policy |
+| `LEASHD_OFFLINE` | unset | `1` = never fetch prices (or use `--offline`) |
+| `LEASHD_CLAUDE_CEILING` | unset | USD ceiling per Claude 5-hour block |
 | `NO_COLOR` | unset | Disable colors |
 
 ## Supported agents

@@ -4,7 +4,10 @@ import { dirname, join, resolve } from "node:path";
 import YAML from "yaml";
 import { ledgerHome } from "./files.js";
 
-export const POLICY_FILENAME = ".agentpolicy.yaml";
+export const POLICY_FILENAME = ".leashd.yaml";
+/** Name used before the rename to leashd; still read so existing setups keep working. */
+const LEGACY_POLICY_FILENAME = ".agentpolicy.yaml";
+const POLICY_NAMES = [POLICY_FILENAME, LEGACY_POLICY_FILENAME];
 
 export type Action = "deny" | "warn";
 
@@ -65,18 +68,20 @@ export function defaultPolicy(): Policy {
   return { version: 1, mode: "enforce", budgets: {}, deny_commands: DEFAULT_RULES, protect_paths: DEFAULT_PROTECT, allow_paths: DEFAULT_ALLOW, audit: true };
 }
 
-/** Find the nearest .agentpolicy.yaml walking up from `cwd`, else the global one. */
+/** Find the nearest .leashd.yaml walking up from `cwd`, else the global one. */
 export function findPolicyFile(cwd: string): string | null {
   let dir = resolve(cwd);
   for (;;) {
-    const p = join(dir, POLICY_FILENAME);
-    if (existsSync(p)) return p;
+    for (const name of POLICY_NAMES) {
+      const p = join(dir, name);
+      if (existsSync(p)) return p;
+    }
     const up = dirname(dir);
     if (up === dir) break;
     dir = up;
   }
   // Fall back to a user-wide policy, so it applies to projects on any drive.
-  for (const p of [join(ledgerHome(), "policy.yaml"), join(homedir(), POLICY_FILENAME)]) {
+  for (const p of [join(ledgerHome(), "policy.yaml"), ...POLICY_NAMES.map((n) => join(homedir(), n))]) {
     if (existsSync(p)) return p;
   }
   return null;

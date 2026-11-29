@@ -7,13 +7,14 @@ import { ledgerHome } from "./files.js";
 import { defaultPolicy, POLICY_FILENAME } from "./policy.js";
 import { AgentName } from "./schema.js";
 
-const MARKER = "agent-ledger";
+// Recognises our hook entries, including ones installed before the rename from agent-ledger.
+const MARKER = /leashd|agent-ledger/;
 
 export function policyTemplate(): string {
   const p = defaultPolicy();
   p.budgets = { session_usd: 25, daily_usd: 150 };
-  const header = `# agent-ledger policy — checked before every Claude Code and Codex tool call.
-# Docs: https://github.com/youssouf95/agent-ledger#policy
+  const header = `# leashd policy — checked before every Claude Code and Codex tool call.
+# Docs: https://github.com/youssouf95/leashd#policy
 #
 # mode: enforce  -> deny rules block the tool call and tell the agent why
 # mode: warn     -> nothing is blocked; matches are shown and written to the audit log
@@ -27,7 +28,7 @@ export function policyTemplate(): string {
   return header + "\n" + YAML.stringify(p, { lineWidth: 0 });
 }
 
-/** Write the policy file into `dir` (as .agentpolicy.yaml) or, with `global`, to ~/.agent-ledger/policy.yaml. */
+/** Write the policy file into `dir` (as .leashd.yaml) or, with `global`, to ~/.leashd/policy.yaml. */
 export function writePolicy(dir: string, force = false, global = false): { path: string; created: boolean } {
   const path = global ? join(ledgerHome(), "policy.yaml") : join(resolve(dir), POLICY_FILENAME);
   if (existsSync(path) && !force) return { path, created: false };
@@ -40,7 +41,7 @@ export function hookCommand(agent: AgentName = "claude-code"): string {
   const cli = fileURLToPath(new URL("./cli.js", import.meta.url)).replace(/\\/g, "/");
   const suffix = agent === "codex" ? " --agent codex" : "";
   // When run through `npx`, the package lives in a temporary cache that can be cleaned.
-  if (/[\\/]_npx[\\/]/.test(cli)) return `npx -y agent-ledger hook${suffix}`;
+  if (/[\\/]_npx[\\/]/.test(cli)) return `npx -y leashd hook${suffix}`;
   return `node "${cli}" hook${suffix}`;
 }
 
@@ -76,7 +77,7 @@ function readSettings(path: string): any {
 
 function withoutOurs(entries: any[]): any[] {
   return entries
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h: any) => !String(h.command ?? "").includes(MARKER)) }))
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h: any) => !MARKER.test(String(h.command ?? ""))) }))
     .filter((e) => e.hooks.length > 0);
 }
 

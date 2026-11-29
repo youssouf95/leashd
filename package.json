@@ -1,10 +1,20 @@
 {
-  "name": "agent-ledger",
+  "name": "leashd",
   "version": "0.1.0",
   "description": "One ledger for what your AI coding agents spend and do. Usage, cost and limit forecasts across Claude Code and Codex, plus a policy file that blocks destructive commands and secret reads before they happen.",
+  "author": "Youssouf Hassane",
+  "license": "MIT",
+  "homepage": "https://github.com/youssouf95/leashd#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youssouf95/leashd.git"
+  },
+  "bugs": {
+    "url": "https://github.com/youssouf95/leashd/issues"
+  },
   "type": "module",
   "bin": {
-    "agent-ledger": "dist/src/cli.js"
+    "leashd": "dist/src/cli.js"
   },
   "files": [
     "dist/src",
@@ -29,7 +39,6 @@
     "governance",
     "hooks"
   ],
-  "license": "MIT",
   "dependencies": {
     "yaml": "^2.9.1"
   },

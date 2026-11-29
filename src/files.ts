@@ -57,7 +57,7 @@ export function codexSessionDirs(): string[] {
 }
 
 export function ledgerHome(): string {
-  return process.env.AGENT_LEDGER_HOME || join(homedir(), ".agent-ledger");
+  return process.env.LEASHD_HOME || join(homedir(), ".leashd");
 }
 
 export function truncate(s: string, n = 200): string {

@@ -5,7 +5,7 @@
 - [x] `report` by day / model / project / session / agent, API-equivalent cost
 - [x] `limits`: 5-hour and weekly forecast (Codex vendor %, Claude block proxy)
 - [x] `actions`: tool-call ledger across agents
-- [x] `.agentpolicy.yaml` + Claude Code PreToolUse guard (destructive commands, secret paths, session/daily budgets)
+- [x] `.leashd.yaml` + Claude Code PreToolUse guard (destructive commands, secret paths, session/daily budgets)
 - [x] `check`, `audit`, `export` (CSV / JSON)
 - [x] Codex guard: same policy through Codex PreToolUse hooks (`.codex/hooks.json`), including file checks on `apply_patch` edits
 
@@ -16,7 +16,7 @@
 - [ ] Learn the real Claude ceiling from the "limit reached" events in logs
 - [ ] OpenTelemetry export (GenAI semantic conventions)
 
-## Paid: Agent Ledger Cloud (validate pricing with design partners first)
+## Paid: Leashd Cloud (validate pricing with design partners first)
 Ships **metadata only**: token counts, cost, tool names, policy decisions. Never prompts, code or file contents.
 - Team dashboard: spend per developer, agent, repo and PR
 - Org-wide policy distributed to every developer's hook
